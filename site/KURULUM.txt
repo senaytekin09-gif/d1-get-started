@@ -1,0 +1,24 @@
+TAKİPÇİM - ARAÇ TAKİP SİSTEMİ
+=============================
+
+KURULUM (bir kere yapılır)
+1. PHP 8 destekleyen bir hosting gerekir (Hostinger vb.). Siteye SSL (https) açık olmalı;
+   telefonlar konumu sadece https adreslere gönderir.
+2. Bu klasördeki dosyaların hepsini sitenize yükleyin (örnek: alanadiniz.com/takip/).
+3. Tarayıcıda alanadiniz.com/takip/ adresini açın, merkez paneli için şifre belirleyin.
+   Veritabanı otomatik oluşur (data/ klasörü), başka ayar gerekmez.
+
+KULLANIM
+- Merkez: alanadiniz.com/takip/  -> şoför adı, plaka, telefon girilir, 4 haneli kayıt kodu çıkar.
+  "WhatsApp ile gönder" düğmesi kayıt adresini ve kodu şoföre yollar.
+- Şoför: alanadiniz.com/takip/surucu.php -> telefon numarası + kod ile bir kere kayıt olur,
+  "Sefere başla" der. Konum 15 saniyede bir haritaya düşer. "Seferi bitir" deyince durur.
+- Haritada: yeşil = canlı, turuncu = 2 dakikadır sinyal yok, gri = sefer bitti.
+  "Bugünkü güzergâh" o günün yolunu çizer. Konum geçmişi 30 gün saklanır.
+- Şoför telefon değiştirirse "Yeni kod ver" deyin; eski telefonun kaydı iptal olur.
+
+ÖNEMLİ
+- Sayfa tarayıcıda çalıştığı için şoför sefer boyunca sayfayı açık tutmalı (ekran açık kalır).
+  Telefon kilitlenirse veya başka uygulamaya geçilirse bazı telefonlarda gönderim duraklar,
+  sayfaya dönünce birikmiş konumlar gönderilir.
+- KVKK: Şoförlere konumlarının sefer süresince takip edildiğini yazılı bildirin.

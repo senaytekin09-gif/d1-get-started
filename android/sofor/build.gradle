@@ -1,0 +1,33 @@
+plugins { id 'com.android.application' }
+def imza = new Properties()
+imza.load(new FileInputStream(rootProject.file('imza.properties')))
+android {
+    namespace = 'co.takipcim.sofor'
+    compileSdk = 36
+    defaultConfig {
+        applicationId = 'co.takipcim.sofor'
+        minSdk = 24
+        targetSdk = 36
+        versionCode = 2
+        versionName = '2.0'
+    }
+    signingConfigs {
+        release {
+            storeFile = rootProject.file('takipcim-imza.jks')
+            storePassword = imza['storePassword']
+            keyAlias = imza['keyAlias']
+            keyPassword = imza['keyPassword']
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled = false
+            signingConfig = signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+tasks.withType(JavaCompile).configureEach { options.compilerArgs += ['-Xlint:deprecation'] }
