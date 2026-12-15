@@ -1,0 +1,15 @@
+{
+  "id": "/merkez",
+  "name": "Takipçim Merkez",
+  "short_name": "Takipçim Merkez",
+  "start_url": "index.php",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f6fb",
+  "theme_color": "#1240e0",
+  "icons": [
+    {"src": "icons/merkez-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/merkez-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/merkez-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

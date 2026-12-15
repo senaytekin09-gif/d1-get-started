@@ -1,0 +1,9 @@
+TAKİPÇİM ANDROID UYGULAMALARI - KAYNAK KOD VE İMZA ANAHTARI
+
+takipcim-imza.jks ve imza.properties dosyalarını GÜVENLİ bir yerde saklayın.
+Uygulamaları ileride güncellemek veya Google Play'e yüklemek için bu anahtar gerekir.
+Kaybolursa aynı uygulamaya güncelleme yapılamaz; şoförlerin uygulamayı silip yeniden kurması gerekir.
+
+sofor/   : Şoför uygulaması (arka planda konum gönderen ön plan servisi)
+merkez/  : Merkez uygulaması (takipcim.co panelini uygulama içinde açar)
+Derleme : Android SDK ile "gradle assembleRelease"

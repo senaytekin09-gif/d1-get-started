@@ -1,0 +1,15 @@
+{
+  "id": "/sofor",
+  "name": "Takipçim Şoför",
+  "short_name": "Takipçim",
+  "start_url": "surucu.php",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f6fb",
+  "theme_color": "#1240e0",
+  "icons": [
+    {"src": "icons/sofor-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/sofor-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/sofor-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
