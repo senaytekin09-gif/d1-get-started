@@ -54,6 +54,12 @@ if ($action === 'app_version') {
 if ($action === 'd_me') {
     $d = driver_by_token($in);
     $out = ['ok' => true, 'name' => $d['name'], 'plate' => $d['plate'], 'active' => (int)$d['active']];
+    // Merkezin bekleyen komutu (start/stop); eski uygulama bu alanı görmezden gelir
+    try {
+        $c = db()->prepare('SELECT cmd FROM driver_state WHERE driver_id = ?');
+        $c->execute([$d['id']]);
+        $out['cmd'] = (string)($c->fetchColumn() ?: '');
+    } catch (Throwable $e) { $out['cmd'] = ''; }
     // Yeni uygulama için ek bilgiler (eski uygulama bunları görmezden gelir)
     try {
         $c = db()->prepare('SELECT name, speed_limit FROM companies WHERE id = ?');
@@ -103,13 +109,22 @@ if ($action === 'd_status' && $isPost) {
     $d = driver_by_token($in);
     $active = !empty($in['active']) ? 1 : 0;
     db()->prepare('UPDATE drivers SET active = ? WHERE id = ?')->execute([$active, $d['id']]);
-    // Sefer başlayınca/bitince duraklama sayacı sıfırlanır (gece park, sabah uyarı vermesin)
-    try { db()->prepare('UPDATE driver_state SET stop_since = NULL, stop_done = 0, over_n = 0 WHERE driver_id = ?')->execute([$d['id']]); } catch (Throwable $e) {}
+    // Sefer başlayınca/bitince: duraklama sayacı sıfırlanır (gece park, sabah uyarı vermesin)
+    // ve şoför komutu uyguladığı için merkezin bekleyen komutu temizlenir
+    try { db()->prepare("UPDATE driver_state SET stop_since = NULL, stop_done = 0, over_n = 0, cmd = '', cmd_ts = 0 WHERE driver_id = ?")->execute([$d['id']]); } catch (Throwable $e) {}
     json_out(['ok' => true, 'active' => $active]);
 }
 
 if ($action === 'd_ping' && $isPost) {
     $d = driver_by_token($in);
+    // Merkez seferi bitirdiyse bu ping'te şoföre "dur" denir ve araç tekrar aktif edilmez
+    $cmd = '';
+    try {
+        $cs = db()->prepare('SELECT cmd FROM driver_state WHERE driver_id = ?');
+        $cs->execute([$d['id']]);
+        $cmd = (string)($cs->fetchColumn() ?: '');
+    } catch (Throwable $e) {}
+    $stop = $cmd === 'stop';
     $points = isset($in['points']) && is_array($in['points']) ? array_slice($in['points'], -200) : [];
     if (!$points) fail('Konum yok.');
     $ins = db()->prepare('INSERT INTO positions(driver_id, lat, lng, acc, speed, ts, vehicle_id) VALUES(?,?,?,?,?,?,?)');
@@ -128,8 +143,9 @@ if ($action === 'd_ping' && $isPost) {
     }
     if ($seen) mark_days((int)$d['id'], (int)$d['company_id'], $d['vehicle_id'] !== null ? (int)$d['vehicle_id'] : null, array_column($seen, 4));
     if ($last) {
-        db()->prepare('UPDATE drivers SET last_lat=?, last_lng=?, last_acc=?, last_speed=?, last_ts=?, active=1 WHERE id=?')
-            ->execute([$last['lat'], $last['lng'], $last['acc'], $last['spd'], $last['ts'], $d['id']]);
+        // Merkez bitirdiyse konumu yine kaydet ama aktif = 0 kalsın (panelde "durdu" görünsün)
+        db()->prepare('UPDATE drivers SET last_lat=?, last_lng=?, last_acc=?, last_speed=?, last_ts=?, active=? WHERE id=?')
+            ->execute([$last['lat'], $last['lng'], $last['acc'], $last['spd'], $last['ts'], $stop ? 0 : 1, $d['id']]);
     }
     db()->commit();
     // Uyarılar: bir hata olsa bile şoförün konumu kaydedilmiş olur
@@ -145,7 +161,8 @@ if ($action === 'd_ping' && $isPost) {
     if (random_int(1, 200) === 1) {
         db()->prepare('DELETE FROM positions WHERE ts < ?')->execute([time() - KEEP_DAYS * 86400]);
     }
-    json_out(['ok' => true, 'saved' => $last ? 1 : 0]);
+    // cmd='stop' ise uygulama seferi kapatır; 'start' ping sırasında anlamsız olduğu için geçilir
+    json_out(['ok' => true, 'saved' => $last ? 1 : 0, 'cmd' => $stop ? 'stop' : '']);
 }
 
 /* ---------------- Merkez uçları (kullanıcı oturumu ile) ---------------- */
@@ -309,6 +326,7 @@ function driver_row(array $d, bool $showCode, array $vehicles): array {
     return [
         'id' => (int)$d['id'], 'name' => $d['name'], 'phone' => $d['phone'], 'plate' => $d['plate'],
         'code' => $d['token'] || !$showCode ? null : $d['code'], 'registered' => (bool)$d['token'], 'status' => $status,
+        'cmd' => (string)($d['cmd'] ?? ''),
         'lat' => $d['last_lat'] !== null ? (float)$d['last_lat'] : null,
         'lng' => $d['last_lng'] !== null ? (float)$d['last_lng'] : null,
         'acc' => $d['last_acc'] !== null ? (float)$d['last_acc'] : null,
@@ -401,9 +419,28 @@ function assign_vehicle(int $cid, array $d, ?int $vid, array $me): void {
     audit($cid, $me, 'Şoföre araç verdi', "{$d['name']} · {$v['plate']}");
 }
 
+/** Merkez seferi başlatır (şoför onaylar) veya bitirir */
+if ($action === 'c_driver_cmd' && $isPost) {
+    need($me, 'drivers.edit');
+    $d = driver_of($cid, (int)($in['id'] ?? 0));
+    $cmd = (string)($in['cmd'] ?? '');
+    if (!in_array($cmd, ['start', 'stop'], true)) fail('Geçersiz komut.');
+    if (!$d['token']) fail('Şoför henüz telefonunu kaydetmedi.');
+    $now = time();
+    // Seferi bitirme merkezin tek başına yapabildiği iştir: paneli hemen güncelle.
+    // Başlatmada araç aktif edilmez; şoför telefonunda onaylayınca başlar.
+    if ($cmd === 'stop') db()->prepare('UPDATE drivers SET active = 0 WHERE id = ?')->execute([$d['id']]);
+    db()->prepare("INSERT INTO driver_state(driver_id, cmd, cmd_ts) VALUES(?, ?, ?)
+        ON CONFLICT(driver_id) DO UPDATE SET cmd = excluded.cmd, cmd_ts = excluded.cmd_ts")
+        ->execute([$d['id'], $cmd, $now]);
+    audit($cid, $me, $cmd === 'start' ? 'Merkezden sefer başlatma isteği gönderdi' : 'Merkezden seferi bitirdi',
+        $d['name'] . ($d['plate'] ? ' · ' . $d['plate'] : ''));
+    json_out(['ok' => true, 'cmd' => $cmd]);
+}
+
 if ($action === 'drivers') {
     $vehicles = company_vehicles($cid);
-    $s = db()->prepare('SELECT * FROM drivers WHERE company_id = ? ORDER BY name COLLATE NOCASE');
+    $s = db()->prepare("SELECT d.*, COALESCE(st.cmd, '') AS cmd FROM drivers d LEFT JOIN driver_state st ON st.driver_id = d.id WHERE d.company_id = ? ORDER BY d.name COLLATE NOCASE");
     $s->execute([$cid]);
     $show = in_array('drivers.edit', perms($me), true);
     $rows = $s->fetchAll();

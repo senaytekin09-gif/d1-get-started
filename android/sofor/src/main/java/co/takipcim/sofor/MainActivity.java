@@ -46,10 +46,10 @@ public class MainActivity extends Activity {
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private TextView durumBaslik, durumAyrinti, mesaj, isim, firma, plaka, arac, hizYazi, hizAlt, seferSure;
-    private LinearLayout durumKutu, hizKutu, guncelKutu, bugunKutu, haftaKutu;
+    private LinearLayout durumKutu, hizKutu, guncelKutu, komutKutu, bugunKutu, haftaKutu;
     private TextView hizBilgi;
     private Button dugme;
-    private long sonOzet = 0;
+    private long sonOzet = 0, sonKomut = 0;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -211,6 +211,12 @@ public class MainActivity extends Activity {
         guncelKutu.setVisibility(View.GONE);
         c.addView(guncelKutu);
 
+        // merkezden "sefer başlat" isteği (sunucu söylerse görünür)
+        komutKutu = new LinearLayout(this);
+        komutKutu.setOrientation(LinearLayout.VERTICAL);
+        komutKutu.setVisibility(View.GONE);
+        c.addView(komutKutu);
+
         // şoför ve araç
         LinearLayout kim = kart();
         LinearLayout satir = new LinearLayout(this);
@@ -312,6 +318,7 @@ public class MainActivity extends Activity {
         h.post(yenile);
         bilgileriTazele();
         ozetiTazele();
+        komutKontrol();
     }
 
     private void plakaGoster() {
@@ -378,6 +385,45 @@ public class MainActivity extends Activity {
         p.bottomMargin = dp(12);
         guncelKutu.setLayoutParams(p);
         guncelKutu.setVisibility(View.VISIBLE);
+    }
+
+    /** Merkez "sefer başlat" istediyse sarı bir uyarı kutusu göster */
+    private void komutGoster(boolean goster) {
+        if (komutKutu == null) return;
+        if (!goster) { komutKutu.setVisibility(View.GONE); return; }
+        if (komutKutu.getVisibility() == View.VISIBLE) return;
+        komutKutu.removeAllViews();
+        LinearLayout k = new LinearLayout(this);
+        k.setOrientation(LinearLayout.VERTICAL);
+        k.setBackground(kutu(Color.parseColor("#FFF7E6"), Color.parseColor("#F3C26B")));
+        k.setPadding(dp(16), dp(12), dp(16), dp(12));
+        k.addView(yazi("Merkez sefer başlatmanızı istiyor", 16, TURUNCU, true));
+        k.addView(yazi("Hazırsanız sefere başlayın; konumunuz gönderilmeye başlar.", 14, MUREKKEP, false));
+        Button b = ikinciDugme("Sefere başla", MAVI);
+        b.setOnClickListener(x -> seferBaslat());
+        k.addView(b, bosluk(8));
+        komutKutu.addView(k, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) komutKutu.getLayoutParams();
+        p.bottomMargin = dp(12);
+        komutKutu.setLayoutParams(p);
+        komutKutu.setVisibility(View.VISIBLE);
+    }
+
+    /** Sefer kapalıyken merkezin bekleyen komutunu yokla */
+    private void komutKontrol() {
+        sonKomut = System.currentTimeMillis();
+        if (KonumServisi.calisiyor) { komutGoster(false); return; }
+        final String tk = Api.token(this);
+        new Thread(() -> {
+            JSONObject g = new JSONObject();
+            try { g.put("token", tk); } catch (Exception ignored) {}
+            Api.Sonuc s = Api.post("d_me", g);
+            runOnUiThread(() -> {
+                if (isFinishing() || dugme == null) return;
+                if (!s.ok()) return;
+                komutGoster(!KonumServisi.calisiyor && "start".equals(s.json.optString("cmd")));
+            });
+        }).start();
     }
 
     /** Bugünün ve son 7 günün özeti */
@@ -494,6 +540,9 @@ public class MainActivity extends Activity {
             }
             // özet dakikada bir tazelenir
             if (System.currentTimeMillis() - sonOzet > 60000) ozetiTazele();
+            // sefer kapalıyken merkezin komutu 20 saniyede bir yoklanır; sefer sürerken kutu gizlenir
+            if (on) komutGoster(false);
+            else if (System.currentTimeMillis() - sonKomut > 20000) komutKontrol();
             h.postDelayed(this, 1000);
         }
     };

@@ -713,6 +713,8 @@ function render(now) {
         ${d.speed_kmh !== null && d.status === 'canli' ? `<span>${d.speed_kmh} km/sa</span>` : ''}</div>
       ${invite}
       <div class="acts">
+        ${editor && d.registered && (d.status === 'canli' || d.status === 'sinyal_yok') ? `<button class="btn ghost sm" data-act="stopcmd">Seferi bitir</button>` : ''}
+        ${editor && d.registered && d.status === 'durdu' ? (d.cmd === 'start' ? `<span class="btn ghost sm" style="opacity:.6;cursor:default">Başlatma bekleniyor…</span>` : `<button class="btn ghost sm" data-act="startcmd">Sefer başlat</button>`) : ''}
         ${d.registered ? `<button class="btn ghost sm" data-act="track">Günlük detay</button>` : ''}
         ${editor ? `<button class="btn ghost sm" data-act="edit">Düzenle</button>` : ''}
         ${editor && d.registered ? `<button class="btn ghost sm" data-act="reset">Yeni kod ver</button>` : ''}
@@ -764,6 +766,12 @@ $('list').addEventListener('click', async e => {
   if (act === 'reset') return dialogForm({title:'Yeni kayıt kodu', submit:'Yeni kod ver',
     text:`<b>${esc(d.name)}</b> için yeni kod oluşturulacak. Şoförün telefonundaki kayıt iptal olur; yeni kodla tekrar kayıt olması gerekir.`,
     onSubmit: async () => { const j = await api('driver_reset', {id:d.id}); if (!j.ok) return j.error; selected = d.id; load(); return null; }});
+  if (act === 'startcmd') return dialogForm({title:'Sefer başlat', submit:'İstek gönder',
+    text:`<b>${esc(d.name)}</b> şoförünün telefonuna sefer başlatma isteği gönderilecek. Şoför onayladığında konum gönderimi başlar.`,
+    onSubmit: async () => { const j = await api('c_driver_cmd', {id:d.id, cmd:'start'}); if (!j.ok) return j.error; load(); return null; }});
+  if (act === 'stopcmd') return dialogForm({title:'Seferi bitir', danger:true, submit:'Seferi bitir',
+    text:`<b>${esc(d.name)}</b> şoförünün seferi merkezden bitirilecek; konum gönderimi duracak.`,
+    onSubmit: async () => { const j = await api('c_driver_cmd', {id:d.id, cmd:'stop'}); if (!j.ok) return j.error; load(); return null; }});
   if (act === 'edit') return driverDialog(d);
   if (act === 'track') return openDetail(d.id);
   if (d.registered) return openDetail(d.id);

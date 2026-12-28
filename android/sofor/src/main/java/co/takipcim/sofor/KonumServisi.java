@@ -191,6 +191,13 @@ public class KonumServisi extends Service implements LocationListener {
             if (s.ok()) {
                 // yalnızca gönderilenler silinir; bu arada eklenenler sırada kalır
                 kq.gonderildi(parca);
+                // Merkez seferi bitirdiyse uygulamada da seferi kapat
+                if ("stop".equals(s.json.optString("cmd"))) {
+                    durum = "Sefer bitti";
+                    ayrinti = "Seferi merkez bitirdi.";
+                    h.post(() -> { Api.aktif(c, false); stopSelf(); });
+                    return;
+                }
                 int kalan = kq.sayi();
                 Location l = son;
                 String saat = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date());

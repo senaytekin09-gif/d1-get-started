@@ -5,7 +5,7 @@ date_default_timezone_set('Europe/Istanbul');
 const DATA_DIR = __DIR__ . '/data';
 const ONLINE_SECONDS = 120;      // bu süreden eski konum "sinyal yok" sayılır
 const KEEP_DAYS = 30;            // konum geçmişi bu kadar gün saklanır
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 const WARN_DAYS = 30;            // belge bitişine bu kadar gün kala uyarı
 const EVENT_KEEP_DAYS = 365;     // uyarı kayıtları bu kadar gün saklanır
 const SPEED_COOLDOWN = 600;      // aynı şoför için hız uyarısı en fazla 10 dakikada bir
@@ -272,6 +272,13 @@ function migrate(PDO $pdo): void {
                     if ($zn !== false) $addV->execute([$r['company_id'], $r['id'], $r['vehicle_id'], $zid, $zn, (int)($r['last_ts'] ?: time())]);
                 }
             }
+        }
+        if ($ver() < 6) {
+            // Merkezden sefer başlat/bitir: driver_state'e komut alanı
+            // cmd: '' (komut yok) | 'start' (merkez başlatma istedi) | 'stop' (merkez bitirdi)
+            $cols = array_column($pdo->query('PRAGMA table_info(driver_state)')->fetchAll(), 'name');
+            if (!in_array('cmd', $cols, true)) $pdo->exec("ALTER TABLE driver_state ADD COLUMN cmd TEXT NOT NULL DEFAULT ''");
+            if (!in_array('cmd_ts', $cols, true)) $pdo->exec('ALTER TABLE driver_state ADD COLUMN cmd_ts INTEGER NOT NULL DEFAULT 0');
         }
         $pdo->prepare("INSERT INTO settings(k, v) VALUES('schema', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v")
             ->execute([(string)SCHEMA_VERSION]);
