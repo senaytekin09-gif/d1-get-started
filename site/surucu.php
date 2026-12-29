@@ -64,6 +64,7 @@ ul{margin:0;padding-left:18px;font-size:14px;color:var(--mute)}
   <div class="card hidden" id="main">
     <div class="who"><b id="who"></b><span class="plate" id="plate"></span></div>
     <div class="status" id="status"><i class="pulse"></i><div><b id="stTitle">Sefer başlamadı</b><span id="stText">Konum gönderilmiyor.</span></div></div>
+    <div class="status hidden" id="cmdBanner" style="background:#fff7e6;border:1px solid #f3c26b"><i class="pulse" style="background:#b45309;box-shadow:none;animation:none"></i><div><b>Merkez sefer başlatmanızı istiyor</b><span>Hazırsanız “Sefere başla”ya dokunun.</span></div></div>
     <button class="btn" id="toggle">Sefere başla</button>
     <div class="msg" id="mainMsg"></div>
     <ul>
@@ -84,7 +85,7 @@ const store = {
   del(k){ try { localStorage.removeItem(k); } catch {} }
 };
 const SEND_EVERY = 15000;   // en sık 15 saniyede bir gönder
-let token = store.get('tk_token'), watchId = null, queue = [], lastSent = 0, lastFix = null, wake = null, sendTimer = null, active = false;
+let token = store.get('tk_token'), watchId = null, queue = [], lastSent = 0, lastFix = null, wake = null, sendTimer = null, active = false, cmdTimer = null;
 
 async function call(a, body) {
   const r = await fetch('api.php?a=' + a, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
@@ -116,6 +117,16 @@ function setStatus(on, title, text) {
   $('toggle').classList.toggle('stop', on);
 }
 
+// Merkezin "sefer başlat" isteğini bekle (sefer kapalıyken): banner göster
+async function checkCmd() {
+  if (active || !token) return;
+  const j = await call('d_me', {token}).catch(() => null);
+  if (!j || !j.ok) return;
+  $('cmdBanner').classList.toggle('hidden', j.cmd !== 'start');
+}
+function startCmdPoll() { clearInterval(cmdTimer); cmdTimer = setInterval(checkCmd, 20000); checkCmd(); }
+function stopCmdPoll() { clearInterval(cmdTimer); cmdTimer = null; $('cmdBanner').classList.add('hidden'); }
+
 async function keepAwake() {
   try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wake = await navigator.wakeLock.request('screen'); } catch {}
 }
@@ -140,6 +151,7 @@ async function flush() {
   const j = await call('d_ping', {token, points}).catch(() => null);
   if (j && j.ok) {
     queue = [];
+    if (j.cmd === 'stop') { $('mainMsg').textContent = 'Merkez seferi bitirdi.'; stop(); return; }
     $('mainMsg').textContent = '';
     const t = new Date().toLocaleTimeString('tr-TR', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
     setStatus(true, 'Konum gönderiliyor', `Son gönderim ${t} · ±${lastFix ? lastFix.acc : '?'} m`);
@@ -152,6 +164,7 @@ async function flush() {
 async function start() {
   if (!('geolocation' in navigator)) { $('mainMsg').textContent = 'Bu telefon konum desteklemiyor.'; return; }
   active = true; store.set('tk_active', '1');
+  stopCmdPoll();
   setStatus(true, 'Konum aranıyor…', 'GPS sinyali bekleniyor.');
   await call('d_status', {token, active:1});
   watchId = navigator.geolocation.watchPosition(onFix, onErr, {enableHighAccuracy:true, maximumAge:5000, timeout:30000});
@@ -167,9 +180,11 @@ async function stop() {
   if (token) await call('d_status', {token, active:0});
   try { wake && wake.release(); } catch {}
   setStatus(false, 'Sefer bitti', 'Konum gönderilmiyor.');
+  startCmdPoll();
 }
 
 function logout(msg) {
+  stopCmdPoll();
   if (active) { active = false; if (watchId !== null) navigator.geolocation.clearWatch(watchId); clearInterval(sendTimer); }
   token = null; ['tk_token','tk_name','tk_plate','tk_active'].forEach(store.del);
   showReg(msg);
@@ -184,6 +199,7 @@ if (token) {
     if (!j.ok) return;
     showMain(j.name, j.plate);
     if (store.get('tk_active')) start();   // sayfa yenilendiyse sefere devam et
+    else { if (j.cmd === 'start') $('cmdBanner').classList.remove('hidden'); startCmdPoll(); }
   });
 } else showReg();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
