@@ -38,6 +38,7 @@ public class KonumServisi extends Service implements LocationListener {
     static final String KANAL = "sefer";
     static final String KANAL_UYARI = "uyari";
     static final int BILDIRIM = 7;
+    static final int BILDIRIM_BITTI = 9;
     static final long ARALIK_MS = 15000;          // araç giderken
     static final long DURURKEN_MS = 60000;        // araç dururken
     static final float DURUYOR_MS = 1.5f;         // m/s (yaklaşık 5 km/s altı "duruyor")
@@ -50,6 +51,10 @@ public class KonumServisi extends Service implements LocationListener {
     static volatile boolean hizAsildi = false;    // şu an hız sınırının üstünde mi
     static volatile long seferBasi = 0;           // bu seferin başladığı an
 
+    /** Son sefer merkezden mi bitirildi (şoföre açıkça söylenir) */
+    static volatile boolean merkezBitirdi = false;
+
+    private volatile boolean kapandi = false;     // bu servis örneği kapandı mı
     private LocationManager lm;
     private PowerManager.WakeLock kilit;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -110,6 +115,8 @@ public class KonumServisi extends Service implements LocationListener {
         if (Api.token(this) == null) { stopSelf(); return START_NOT_STICKY; }
         if (calisiyor) return START_STICKY;
         calisiyor = true;
+        merkezBitirdi = false;
+        try { getSystemService(NotificationManager.class).cancel(BILDIRIM_BITTI); } catch (Exception ignored) {}
         Api.aktif(this, true);
         long bas = Api.p(this).getLong("sefer_basi", 0);
         if (bas == 0) { bas = System.currentTimeMillis(); Api.p(this).edit().putLong("sefer_basi", bas).apply(); }
@@ -180,6 +187,7 @@ public class KonumServisi extends Service implements LocationListener {
     };
 
     private void gonder() {
+        if (kapandi) return;
         final Context c = this;
         ag.execute(() -> {
             Kuyruk kq = Kuyruk.al(c);
@@ -193,9 +201,13 @@ public class KonumServisi extends Service implements LocationListener {
                 kq.gonderildi(parca);
                 // Merkez seferi bitirdiyse uygulamada da seferi kapat
                 if ("stop".equals(s.json.optString("cmd"))) {
-                    durum = "Sefer bitti";
-                    ayrinti = "Seferi merkez bitirdi.";
-                    h.post(() -> { Api.aktif(c, false); stopSelf(); });
+                    h.post(() -> {
+                        if (kapandi) return; // şoför aynı anda kendisi bitirdiyse
+                        merkezBitirdi = true;
+                        Api.aktif(c, false);
+                        merkezBitirdiBildir();
+                        stopSelf();
+                    });
                     return;
                 }
                 int kalan = kq.sayi();
@@ -289,8 +301,24 @@ public class KonumServisi extends Service implements LocationListener {
                 .build();
     }
 
+    /** Telefon cebindeyken de şoför seferin merkezden bitirildiğini görsün */
+    @SuppressWarnings("deprecation")
+    private void merkezBitirdiBildir() {
+        Intent ac = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent pi = PendingIntent.getActivity(this, 2, ac, PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, KANAL_UYARI) : new Notification.Builder(this);
+        Notification n = b.setSmallIcon(R.drawable.ic_bildirim)
+                .setContentTitle("Seferi merkez bitirdi")
+                .setContentText("Konum gönderimi durdu.")
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build();
+        try { getSystemService(NotificationManager.class).notify(BILDIRIM_BITTI, n); } catch (Exception ignored) {}
+    }
+
     @Override
     public void onDestroy() {
+        kapandi = true;
         calisiyor = false;
         hizAsildi = false; hizKmh = -1;
         h.removeCallbacks(tik);
@@ -319,7 +347,7 @@ public class KonumServisi extends Service implements LocationListener {
         }
         ag.shutdown();
         durum = "Sefer bitti";
-        ayrinti = "Konum gönderilmiyor.";
+        ayrinti = merkezBitirdi ? "Seferi merkez bitirdi. Konum gönderilmiyor." : "Konum gönderilmiyor.";
         super.onDestroy();
     }
 

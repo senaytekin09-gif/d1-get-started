@@ -14,7 +14,7 @@ const SESSION_DAYS = 30;         // panel oturumu bu kadar gün açık kalır
 
 /** Android uygulamalarının güncel sürümleri (uygulamalar buna bakıp "yeni sürüm var" der) */
 const APP_VERSIONS = [
-    'sofor'  => ['code' => 2, 'name' => '2.0', 'file' => 'indir/takipcim-sofor.apk'],
+    'sofor'  => ['code' => 3, 'name' => '2.1', 'file' => 'indir/takipcim-sofor.apk'],
     'merkez' => ['code' => 2, 'name' => '2.0', 'file' => 'indir/takipcim-merkez.apk'],
 ];
 

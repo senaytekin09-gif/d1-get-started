@@ -657,7 +657,7 @@ $('whoMenu').addEventListener('click', async e => {
       {id:'n2', label:'Yeni şifre tekrar', type:'password', attrs:'autocomplete="new-password"'}],
     onSubmit: async v => { if (v.n1 !== v.n2) return 'Yeni şifreler aynı değil.'; const j = await api('my_password', {old:v.old, new:v.n1}); return j.ok ? null : j.error; }});
   if (m === 'apps') dialogForm({title:'Android uygulamaları', submit:'Tamam',
-    text:`<p style="margin:0 0 10px;color:var(--mute)">Güncel sürüm: 2.0. Eski sürümün üzerine kurabilirsiniz, kayıtlar silinmez.</p><div class="acts" style="margin:0"><a class="btn ghost" href="indir/takipcim-merkez.apk">Merkez uygulaması (sizin için)</a><a class="btn ghost" href="indir/takipcim-sofor.apk">Şoför uygulaması</a></div>`,
+    text:`<p style="margin:0 0 10px;color:var(--mute)">Güncel sürümler: Merkez 2.0, Şoför 2.1. Eski sürümün üzerine kurabilirsiniz, kayıtlar silinmez.</p><div class="acts" style="margin:0"><a class="btn ghost" href="indir/takipcim-merkez.apk">Merkez uygulaması (sizin için)</a><a class="btn ghost" href="indir/takipcim-sofor.apk">Şoför uygulaması</a></div>`,
     onSubmit: async () => null});
 });
 
